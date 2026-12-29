@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/ioutil"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -34,7 +36,7 @@ func ExecuteTemplate(sourceFilePath string, funcMap template.FuncMap, verbose bo
 		return "", err
 	}
 	t := template.New("ssmtpl").Funcs(funcMap)
-	if _, err := t.Parse(string(fileContent)); err != nil {
+	if _, err := t.Parse(preserveHelmTemplates(string(fileContent))); err != nil {
 		return "", err
 	}
 	var buf bytes.Buffer
@@ -142,4 +144,15 @@ func newAWSSession(profile string) *session.Session {
 		Profile:           profile,
 	}))
 	return session
+}
+
+var helmContextExprRe = regexp.MustCompile(`\{\{-?\s*\$?\.[A-Za-z_][^{}]*\}\}`)
+
+// preserveHelmTemplates escapes Go/Helm template actions that reference root
+// context fields (such as {{ .Values... }} or {{ $.Values... }}) so they are
+// left intact instead of being evaluated against an empty map.
+func preserveHelmTemplates(input string) string {
+	return helmContextExprRe.ReplaceAllStringFunc(input, func(match string) string {
+		return "{{" + strconv.Quote(match) + "}}"
+	})
 }

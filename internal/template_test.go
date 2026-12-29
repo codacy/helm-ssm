@@ -135,3 +135,33 @@ func TestResolveSSMParameter(t *testing.T) {
 func TestHandleOptions(t *testing.T) {
 	t.Logf("TODO")
 }
+
+func TestExecuteTemplatePreservesHelmExpressions(t *testing.T) {
+	templateContent := `clients:
+  - alpha
+  - beta
+env:
+  - name: REX_TENANTS
+    value: '{{ $.Values.clients | join " " }}'
+  - name: OTHER
+    value: '{{ .Values.other }}'
+`
+	expectedOutput := templateContent
+
+	templateFilePath, err := createTempFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Unlink(templateFilePath)
+	if err := ioutil.WriteFile(templateFilePath, []byte(templateContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	content, err := ExecuteTemplate(templateFilePath, GetFuncMap("DUMMY", "", false, ""), false)
+	if err != nil {
+		t.Fatalf("ExecuteTemplate returned unexpected error: %v", err)
+	}
+	if content != expectedOutput {
+		t.Errorf("Expected content %q, got %q", expectedOutput, content)
+	}
+}
